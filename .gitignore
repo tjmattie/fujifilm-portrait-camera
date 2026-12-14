@@ -1,0 +1,15 @@
+# Only distribute the application. Keep local environments, settings and captures private.
+/*
+!/.gitignore
+!/README.md
+!/CLAUDE.md
+!/setup.ps1
+!/update.ps1
+!/portrait_camera.cpp
+!/portrait_camera.py
+!/portrait_effects.py
+!/portrait_preview.py
+!/portrait_tray.py
+!/FujifilmPortrait.dll
+!/face_detection_yunet_2023mar.onnx
+!/yunet-LICENSE.txt
