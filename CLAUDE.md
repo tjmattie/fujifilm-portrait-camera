@@ -1,41 +1,20 @@
 # Install, set up and test Fujifilm Portrait Camera
 
-When the user gives you this repository URL and asks for installation, carry out the steps below on their Windows 11 PC. Work through verification and report results. Keep their current project, Git identity, credentials, security policies, drivers and camera preferences intact. Keep all images local. Follow the organization's approved software and access policies.
+When given the repository URL and an installation request, perform these steps on the signed-in user's Windows 11 x64 PC. Read the [usage guide](README.md#connect-and-use). Keep credentials, Git settings, security policies and personal settings intact. Complete independent checks before asking for physical help.
 
-## Find the installation
+## Install or update
 
-Use the signed-in standard Windows account. Read [README.md](README.md) for requirements and controls. If starting from a URL or a temporary checkout, use PowerShell to locate the permanent installation.
-
-```powershell
-$app = Join-Path $env:LOCALAPPDATA 'FujifilmPortrait\app'
-$key = 'HKCU:\Software\Classes\CLSID\{4F19EC78-B3A1-47A5-9F68-95D0512487F3}\InprocServer32'
-if (Test-Path -LiteralPath $key) {
-    $app = Split-Path -Parent (Get-Item -LiteralPath $key).GetValue('')
-}
-$app
-```
-
-- If the folder is absent, clone `https://github.com/tjmattie/fujifilm-portrait-camera.git` into `$app` using existing approved read access. If access fails, report the access needed or use an approved copy of the current main ZIP supplied by the user. Keep tokens out of chat and Git URLs.
-- Reuse an existing installation in place. Confirm the repository and branch before running scripts. Preserve unfamiliar folders and local edits. Run subsequent commands from `$app`. Read the checkout's instructions explicitly if the session began elsewhere.
-
-## Install and configure
-
-1. Check the [prerequisites](README.md#install). Resolve missing dependencies with approved per-user packages, refresh the shell's PATH and confirm FFmpeg will also be available at sign-in. Keep the setup CPU-only. If policy blocks a step, report the exact failure and minimum IT request. Continue independent checks.
-2. For first installation run `.\setup.ps1`. For a registered Git installation on a clean main branch, run `.\update.ps1` if an update is needed. Use **Exit** in the panel before updating. **×** only hides it. Work outside calls and ask before closing user apps or restarting browsers. If already current and healthy, go straight to verification.
-3. Confirm the registry path above resolves to this folder's `FujifilmPortrait.dll`. Check the **Fujifilm Portrait Camera** desktop shortcut opens this installation's controls. Check its current-user sign-in entry under `HKCU:\Software\Microsoft\Windows\CurrentVersion\Run` points to the folder's `.venv\Scripts\pythonw.exe` and `portrait_preview.py` with `--tray`. First installs enable startup. Preserve a user's prior opt-out.
-4. Check for the HDMI capture card (`USB\VID_534D&PID_2109`) and a powered X-S10 with clean HDMI. The listener can wait silently without the card. If hardware is missing, finish the software checks and ask once for the physical connection when ready to test.
+1. Read the public [latest release](https://github.com/tjmattie/fujifilm-portrait-camera/releases/latest) or its [metadata](https://api.github.com/repos/tjmattie/fujifilm-portrait-camera/releases/latest). Download `Fujifilm-Portrait-Camera-win-x64.zip` and `SHA256SUMS.txt` from that same release. Verify the ZIP's SHA-256 before extraction. Stop on a mismatch. Use the compiled release directly, without cloning, installing development tools or requiring GitHub credentials.
+2. Use an approved standard account. The project signs its camera DLL and both programs with a self-signed certificate. Review the three SHA-256 values in the release checksums. Keep certificate stores, device drivers and security controls unchanged. If policy blocks execution or DLL loading, report the exact failure. Do not elevate.
+3. Check the default value of `HKCU\Software\Classes\CLSID\{4F19EC78-B3A1-47A5-9F68-95D0512487F3}\InprocServer32`. For a new installation extract the complete archive to `%LOCALAPPDATA%\FujifilmPortrait\app`. Keep the EXEs and `_internal` together. For an existing installation, locate its folder first. If it already matches the release, verify in place. Preserve unrelated files and follow the [update instructions](README.md#update-or-remove) for changes or migration. Ask before closing user applications or replacing a working older installation.
+4. From the permanent folder run `.\PortraitSetup.exe install`. Check its exit code. Confirm the registry points to this folder's `_internal\FujifilmPortrait.dll`, the **Fujifilm Portrait Camera** desktop shortcut opens the controls and the current user's enabled sign-in command runs this folder's `FujifilmPortrait.exe --tray`. Preserve existing startup opt-outs.
+5. Check for the USB HDMI card (`USB\VID_534D&PID_2109`) and a powered X-S10 with clean HDMI. The listener can wait silently without the hardware. If the card is absent, finish the software checks and ask once for the physical connection.
 
 ## Verify
 
-Use local video settings previews only. Keep the microphone and calls untouched. Never join a meeting, transmit video, save frames or override a paused camera.
+Perform video tests outside calls, with the user's permission to test the camera. Use local previews only. Keep the microphone unchanged. Never join meetings, transmit footage, save frames or override a paused camera.
 
-1. With all previews closed and the panel **Ready**, run the following from the installed folder.
-
-   ```powershell
-   & .\.venv\Scripts\python.exe -B .\verify.py
-   ```
-
-   Check the exit code and output. After four seconds of warm-up, this reads six seconds of 1080p video in memory. It flags black video, a run of 30 identical frames or delivery below 29 fps. Compare delivered frames with image changes to spot repetition. Confirm the panel returns to **Ready** before testing other clients. If the check fails, use the [picture troubleshooting steps](README.md#if-the-picture-is-black), fix what you can and repeat.
-2. Select **Fujifilm Portrait Camera** in Meet alone, then Zoom alone, then both together. Keep the panel's own preview hidden and avoid duplicate meeting-app effects. Check that each app alone triggers **Ready → Sending**, shows the correct moving scene and runs near 30 fps locally. Close each test preview between individual tests. During the shared test, close one preview, confirm the other keeps moving, then close it and verify **Ready**. A second reader can mask a failed activation.
-3. Check tray hide and restore, preview resizing and saved slider values. Leave the panel in the tray with its preview closed. If UI access or hardware is missing, group only the outstanding physical or visual checks into one request.
-4. Report the installed path and commit, startup state, local video measurements, Meet and Zoom results individually and together, and any pending checks or blockers. Link the [removal instructions](README.md#update-or-remove). Report only observed results for each client.
+1. Hide the panel preview and close test previews. When the panel is **Ready**, run `.\PortraitSetup.exe verify` from the installed folder. Report exit status and measurements. It checks the installation, opens the virtual camera locally for about ten seconds and measures six seconds after warm-up. It flags black video, a run of 30 identical frames or delivery below 29 fps. Compare image changes with the frame count. Verify **Ready** after the test. For failures, check the [troubleshooting steps](README.md#if-the-picture-is-black) and retry after correcting the cause.
+2. Use **Fujifilm Portrait Camera** in Meet alone, Zoom alone and then both together. Keep the panel preview hidden and avoid duplicate effects. Each app should trigger **Ready → Sending**, show the correct moving scene and run near 30 fps locally. Close each test preview between individual tests. During the shared test, close one preview and confirm the remaining preview keeps moving. Verify **Ready** after both close.
+3. Check tray hide and restore, preview resizing and saved slider values. Leave the app in the tray with its preview closed. If UI access or hardware is missing, group only the outstanding physical or visual checks into one request.
+4. Report the installed path, release version, startup state, local measurements, individual and shared client results, and any blocked or pending checks. Include the [removal command](README.md#update-or-remove).

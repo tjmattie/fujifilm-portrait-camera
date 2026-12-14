@@ -4,8 +4,6 @@ import ctypes as ct
 import json
 import os
 from pathlib import Path
-import re
-import shutil
 import statistics
 import struct
 import subprocess
@@ -49,7 +47,10 @@ def watch_panel():
                 hidden = False
         delay = 1000
         while True:
-            args = [sys.executable, "-B", str(Path(__file__).resolve()), "--panel"]
+            args = [sys.executable]
+            if not getattr(sys, "frozen", False):
+                args.extend(["-B", str(Path(__file__).resolve())])
+            args.append("--panel")
             if hidden:
                 args.append("--tray")
             started = clock()
@@ -76,6 +77,7 @@ from portrait_camera import DLL, SERVER, NAME, USER, RUN, set_startup
 HERE = Path(__file__).resolve().parent
 import cv2
 import numpy as np
+from directshow_capture import capture_card_index, open_physical_capture
 from portrait_effects import PortraitEffects
 
 
@@ -84,28 +86,6 @@ def _camera_registered():
         return Path(winreg.QueryValue(USER, SERVER)) == DLL
     except FileNotFoundError:
         return False
-
-
-def open_card():
-    ffmpeg = shutil.which("ffmpeg.exe")
-    if not ffmpeg:
-        raise RuntimeError("FFmpeg is missing. Make sure ffmpeg.exe is on PATH.")
-    base = [ffmpeg, "-hide_banner", "-nostdin"]
-    devices = subprocess.run(
-        base + ["-list_devices", "true", "-f", "dshow", "-i", "dummy"],
-        capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW, timeout=8,
-    ).stderr.decode(errors="replace")
-    names = re.findall(r'Alternative name "([^"]*vid_534d&pid_2109&mi_00[^"]*)"', devices, re.I)
-    if len(names) != 1:
-        raise RuntimeError("Connect one USB Video capture card (534D:2109) and reopen the preview.")
-    return subprocess.Popen(
-        base + ["-loglevel", "error", "-f", "dshow", "-rtbufsize", "64M",
-                "-video_size", "1920x1080", "-framerate", "30", "-vcodec", "mjpeg",
-                "-i", "video=" + names[0], "-an", "-c:v", "copy", "-flush_packets", "1",
-                "-f", "mjpeg", "pipe:1"],
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        creationflags=subprocess.CREATE_NO_WINDOW,
-    )
 
 
 class LiveFeed:
@@ -130,33 +110,23 @@ class LiveFeed:
         self.input_count = 0
 
     def capture(self):
-        # Decode the next JPEG while the render thread processes the last one.
-        # A single waiting frame bounds latency when the system is busy.
-        pending = bytearray()
+        capture = None
         try:
+            capture = open_physical_capture(self.card_index)
             while not self.stop.is_set():
-                block = self.card.stdout.read1(262144)
-                if not block:
-                    error = self.card.stderr.read(1200).decode(errors="replace").strip()
-                    if "Could not run graph" in error:
-                        raise RuntimeError("USB Video is busy. Select Fujifilm Portrait Camera in both apps.")
-                    raise RuntimeError(error or "The USB Video stream closed. Reconnect the capture card.")
-                pending.extend(block)
-                if len(pending) > 8_000_000:
-                    raise RuntimeError("The capture card did not send a valid MJPEG frame.")
-                end = pending.find(b"\xff\xd9")
-                while end >= 0:
-                    frame = cv2.imdecode(np.frombuffer(pending, np.uint8, end+2), cv2.IMREAD_COLOR)
-                    del pending[:end+2]
-                    self.input_count += 1
-                    if frame is not None:
-                        with self.fresh:
-                            self.latest = frame
-                            self.fresh.notify()
-                    end = pending.find(b"\xff\xd9")
+                ok, frame = capture.read()
+                if not ok or frame is None:
+                    raise RuntimeError("The USB Video stream stopped. Reconnect the HDMI capture card.")
+                self.input_count += 1
+                with self.fresh:
+                    self.latest = frame
+                    self.fresh.notify()
         except Exception as exc:
             if not self.stop.is_set():
-                self.error = str(exc)
+                self.error = f"USB Video capture stopped. {exc}"
+        finally:
+            if capture is not None:
+                capture.release()
 
     def track(self, frame, now):
         if now < self.detect_at:
@@ -178,7 +148,8 @@ class LiveFeed:
         self.seen = now
 
     def render(self):
-        started = previous = clock()
+        started = None
+        previous = clock()
         inputs = frames = tracked = 0
         intervals = []
         publisher = None
@@ -213,6 +184,9 @@ class LiveFeed:
                         break
                     frame, self.latest = self.latest, None
                 now = clock()
+                # Measure delivery from the first frame, excluding device startup.
+                if started is None:
+                    started = now
                 mode, strength, margin, fade, touchup, light = self.controls
                 view_size = self.view_size
                 if not view_size:
@@ -273,7 +247,7 @@ class LiveFeed:
                     self.camera_status = "Fujifilm Portrait Camera stopped"
 
     def start(self):
-        self.card = open_card()
+        self.card_index = capture_card_index()
         self.last_frame = clock()
         self.workers = [threading.Thread(target=job, daemon=True)
                         for job in (self.capture, self.render)]
@@ -284,14 +258,12 @@ class LiveFeed:
         self.stop.set()
         with self.fresh:
             self.fresh.notify()
-        if self.card.poll() is None:
-            self.card.terminate()
-        self.card.wait(timeout=4)
         for worker in self.workers:
             worker.join(timeout=2)
-        self.card.stdout.close()
-        self.card.stderr.close()
-        print("Capture card released.", flush=True)
+        if any(worker.is_alive() for worker in self.workers):
+            print("Waiting for DirectShow capture to stop.", flush=True)
+        else:
+            print("Capture card released.", flush=True)
 
 
 def show_preview(root):
